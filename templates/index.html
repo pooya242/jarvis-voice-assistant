@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>دستیار هوشمند</title>
+<style>
+  body {
+    font-family: Tahoma, sans-serif;
+    background: #0a0e17;
+    color: #e6f1ff;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100vh;
+    margin: 0;
+    text-align: center;
+  }
+  h1 { color: #00d4ff; letter-spacing: 2px; }
+  #orb {
+    width: 140px;
+    height: 140px;
+    border-radius: 50%;
+    background: radial-gradient(circle, #00d4ff55, #00d4ff11);
+    border: 2px solid #00d4ff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 40px;
+    cursor: pointer;
+    transition: 0.2s;
+    margin: 30px 0;
+  }
+  #orb.listening {
+    box-shadow: 0 0 30px #00d4ff;
+    transform: scale(1.05);
+  }
+  #status { color: #7fd6ff; min-height: 24px; }
+  #log {
+    max-width: 90%;
+    width: 400px;
+    max-height: 40vh;
+    overflow-y: auto;
+    text-align: right;
+    margin-top: 20px;
+  }
+  .msg { margin: 8px 0; padding: 8px 12px; border-radius: 10px; }
+  .user { background: #1c2431; }
+  .bot { background: #003847; }
+</style>
+</head>
+<body>
+
+<h1>J.A.R.V.I.S</h1>
+<div id="orb">🎙️</div>
+<div id="status">برای صحبت لمس کن</div>
+<div id="log"></div>
+
+<script>
+const orb = document.getElementById("orb");
+const statusEl = document.getElementById("status");
+const log = document.getElementById("log");
+
+const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+let recognition = null;
+
+if (SpeechRecognition) {
+  recognition = new SpeechRecognition();
+  recognition.lang = "fa-IR";
+  recognition.interimResults = false;
+  recognition.maxAlternatives = 1;
+} else {
+  statusEl.textContent = "این مرورگر تشخیص گفتار رو پشتیبانی نمی‌کنه (کروم رو گوشی امتحان کن)";
+}
+
+function addMessage(text, cls) {
+  const div = document.createElement("div");
+  div.className = "msg " + cls;
+  div.textContent = text;
+  log.appendChild(div);
+  log.scrollTop = log.scrollHeight;
+}
+
+function speak(text) {
+  const utter = new SpeechSynthesisUtterance(text);
+  utter.lang = "fa-IR";
+  speechSynthesis.speak(utter);
+}
+
+async function sendMessage(text) {
+  addMessage(text, "user");
+  statusEl.textContent = "در حال فکر کردن...";
+
+  try {
+    const res = await fetch("/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: text })
+    });
+    const data = await res.json();
+
+    if (data.reply) {
+      addMessage(data.reply, "bot");
+      speak(data.reply);
+      statusEl.textContent = "برای صحبت لمس کن";
+    } else {
+      statusEl.textContent = "خطا: " + (data.error || "نامشخص");
+    }
+  } catch (err) {
+    statusEl.textContent = "خطا در اتصال به سرور";
+  }
+}
+
+orb.addEventListener("click", () => {
+  if (!recognition) return;
+  orb.classList.add("listening");
+  statusEl.textContent = "در حال گوش دادن...";
+  recognition.start();
+});
+
+if (recognition) {
+  recognition.onresult = (event) => {
+    const text = event.results[0][0].transcript;
+    orb.classList.remove("listening");
+    sendMessage(text);
+  };
+
+  recognition.onerror = () => {
+    orb.classList.remove("listening");
+    statusEl.textContent = "متوجه نشدم، دوباره امتحان کن";
+  };
+
+  recognition.onend = () => {
+    orb.classList.remove("listening");
+  };
+}
+</script>
+
+</body>
+</html>
